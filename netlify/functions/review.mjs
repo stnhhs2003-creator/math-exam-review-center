@@ -12,12 +12,12 @@ export default async function(req,context){
  for(const [label,f] of [["原始試卷",b.file],["標準答案附件",b.answerFile]]){if(!f)continue;if(!["application/pdf","image/png","image/jpeg","image/webp"].includes(f.mime)||typeof f.data!=="string"||!/^[A-Za-z0-9+/=]+$/.test(f.data))return reply({error:"附件格式不支援"},400);parts.push({text:label},{inlineData:{mimeType:f.mime,data:f.data}})}
  const model=Netlify.env.get("GEMINI_MODEL")||"gemini-3.8-flash";
  if(!/^gemini-[a-z0-9.-]+$/.test(model))return reply({error:"模型設定不正確"},503);
- const deadline=Date.now()+47000;
+ const deadline=Date.now()+25000;
  const models=[...new Set([model,"gemini-3.6-flash"])];
  let res;
  for(let i=0;i<models.length;i++){
    const remaining=deadline-Date.now();if(remaining<5000)break;
-   try{res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+models[i]+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:24000}}),signal:AbortSignal.timeout(i===0?Math.min(remaining,22000):remaining)});
+   try{res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+models[i]+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:12000}}),signal:AbortSignal.timeout(i===0?Math.min(remaining,12000):remaining)});
    if(res.ok)break;
    if(![404,500,502,503,504].includes(res.status))break;
    if(i+1<models.length)await new Promise(r=>setTimeout(r,700));
