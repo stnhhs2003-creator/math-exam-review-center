@@ -12,8 +12,19 @@ export default async function(req,context){
  for(const [label,f] of [["原始試卷",b.file],["標準答案附件",b.answerFile]]){if(!f)continue;if(!["application/pdf","image/png","image/jpeg","image/webp"].includes(f.mime)||typeof f.data!=="string"||!/^[A-Za-z0-9+/=]+$/.test(f.data))return reply({error:"附件格式不支援"},400);parts.push({text:label},{inlineData:{mimeType:f.mime,data:f.data}})}
  const model=Netlify.env.get("GEMINI_MODEL")||"gemini-3.8-flash";
  if(!/^gemini-[a-z0-9.-]+$/.test(model))return reply({error:"模型設定不正確"},503);
- const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:24000}}),signal:AbortSignal.timeout(50000)});
- if(!res.ok)return reply({error:"Gemini 服務回傳錯誤 "+res.status+"，請確認模型、金鑰及額度"},502);
+ const deadline=Date.now()+47000;
+ const models=[...new Set([model,"gemini-3.6-flash"])];
+ let res;
+ for(let i=0;i<models.length;i++){
+   const remaining=deadline-Date.now();if(remaining<5000)break;
+   try{res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+models[i]+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:24000}}),signal:AbortSignal.timeout(i===0?Math.min(remaining,22000):remaining)});
+   if(res.ok)break;
+   if(![404,500,502,503,504].includes(res.status))break;
+   if(i+1<models.length)await new Promise(r=>setTimeout(r,700));
+   }catch(e){res=undefined;if(i+1<models.length)await new Promise(r=>setTimeout(r,700));}
+ }
+ if(!res)return reply({error:"AI 服務逾時，請將考卷分批處理或稍後再試"},504);
+ if(!res.ok){const status=res.status;return reply({error:status===503?"Gemini 主模型與備援服務暫時無法處理，請稍後再試":status===429?"Gemini 使用額度或速率限制，請查看 AI Studio 用量":status===401||status===403?"Gemini 金鑰或權限驗證失敗":status===404?"目前設定的 Gemini 模型不可用":"Gemini 服務錯誤 "+status},502);}
  const result=await res.json();const c=result.candidates?.[0];if(c?.finishReason!=="STOP")return reply({error:"AI 回應未完成，請分批處理試題"},422);
  const p=JSON.parse(c.content.parts.filter(x=>!x.thought).map(x=>x.text||"").join(""));
  if(!Array.isArray(p.questions)||!p.questions.length||!p.questions.every(q=>typeof q.stem==="string"&&q.stem.trim()&&typeof q.answer==="string"&&typeof q.explain==="string"))return reply({error:"AI 輸出未通過格式檢查"},422);
