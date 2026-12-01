@@ -1,6 +1,7 @@
 export default async function(req,context){
  const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
- if(!context.user)return reply({error:"請先登入 Netlify 教師帳號"},401);
+ if(!context.user)return reply({error:"請先登入 Netlify 教師帳號",code:"AUTH_REQUIRED"},401);
+ if(req.method==="GET")return reply({authenticated:true});
  if(req.method!=="POST")return reply({error:"Method not allowed"},405);
  const key=Netlify.env.get("GEMINI_API_KEY");
  if(!key)return reply({error:"尚未設定 Gemini API 金鑰"},503);
