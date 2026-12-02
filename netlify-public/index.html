@@ -40,7 +40,27 @@ else {
  const local=!payload.files?.length&&localSplit(payload.text);
  let extracted;
  if(local){extracted={title:$('title').value,questions:local}}
- else {$('status').textContent='原卷題號無法可靠辨識，正在 AI 分題…';extracted=await request({mode:'extract',text:payload.text,files:payload.files})}
+ else {
+ const pages=payload.files||[];
+ if(pages.length>1){
+ const pageKey=cacheKey+'-pages-'+key;
+ let done=[];try{done=JSON.parse(localStorage.getItem(pageKey)||'[]');if(!Array.isArray(done))done=[]}catch{}
+ for(let i=0;i<pages.length;i++){
+ if(done[i])continue;
+ $('status').textContent='正在辨識第 '+(i+1)+' / '+pages.length+' 頁…';
+ let result;
+ for(let attempt=0;attempt<2;attempt++){
+ try{result=await request({mode:'extract',text:'',files:[pages[i]]});break}
+ catch(e){if(attempt||!(e.status===504||e.status===503||/逾時|HTTP 504/.test(e.message)))throw e;await new Promise(r=>setTimeout(r,5000))}
+ }
+ done[i]=result;
+ try{localStorage.setItem(pageKey,JSON.stringify(done))}catch{$('status').textContent='頁面進度無法保存，請保持網頁開啟'}
+ }
+ const questions=done.flatMap(p=>p.questions||[]);
+ if(new Set(questions.map(q=>String(q.number))).size!==questions.length)throw Error('跨頁題號重複，請核對原卷；已保留逐頁辨識進度');
+ extracted={title:done[0]?.title,questions};
+ }else{$('status').textContent='原卷題號無法可靠辨識，正在 AI 分題…';extracted=await request({mode:'extract',text:payload.text,files:payload.files})}
+}
  qs=normalize(extracted).questions;solved=Array(qs.length).fill(null);title=$('title').value.trim()||extracted.title;
 }
 if(qs.length>100)throw Error('辨識題數超過 100，請確認原卷');
