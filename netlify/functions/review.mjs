@@ -21,13 +21,13 @@ export default async function(req,context){
  let res;
  for(let i=0;i<models.length;i++){
    const remaining=deadline-Date.now();if(remaining<5000)break;
-   try{res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+models[i]+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:b.mode==="solve"?3000:10000}}),signal:AbortSignal.timeout(i===0?Math.min(remaining,24000):remaining)});
+   try{res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+models[i]+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:b.mode==="solve"?3000:10000,thinkingConfig:{thinkingLevel:"minimal"}}}),signal:AbortSignal.timeout(i===0?Math.min(remaining,24000):remaining)});
    if(res.ok)break;
    if(![404,500,502,503,504].includes(res.status))break;
    if(i+1<models.length)await new Promise(r=>setTimeout(r,700));
    }catch(e){res=undefined;if(i+1<models.length)await new Promise(r=>setTimeout(r,700));}
  }
- if(!res)return reply({error:"AI 服務逾時，請將考卷分批處理或稍後再試"},504);
+ if(!res)return reply({error:"AI 服務逾時，已保存的進度可續作"},504);
  if(res.status===429){const retry=res.headers.get("retry-after");return reply({error:"Gemini 免費額度或速率限制，已暫停；已完成題目可續做",code:"RATE_LIMIT",retryAfter:retry&&/^\d+$/.test(retry)?Number(retry):null},429);}
  if(!res.ok){const status=res.status;if(status===400){const e=await res.json().catch(()=>({}));const msg=String(e.error?.message||"");const reason= /api.key|API_KEY_INVALID/i.test(msg)?"API 金鑰設定":/mime|base64|image|inline.data/i.test(msg)?"圖片資料或格式":/model/i.test(msg)?"模型設定":/token|generation|thinking|parameter|field/i.test(msg)?"生成參數":/location|region|country/i.test(msg)?"服務地區":"未分類請求錯誤";return reply({error:"Gemini 400："+reason+"；請保留圖片",code:"GEMINI_INVALID_REQUEST",category:reason},502);}return reply({error:status===503?"Gemini 主模型與備援服務暫時無法處理，請稍後再試":status===429?"Gemini 使用額度或速率限制，請查看 AI Studio 用量":status===401||status===403?"Gemini 金鑰或權限驗證失敗":status===404?"目前設定的 Gemini 模型不可用":"Gemini 服務錯誤 "+status},502);}
  const result=await res.json();const c=result.candidates?.[0];if(c?.finishReason!=="STOP")return reply({error:"AI 回應未完成，請分批處理試題"},422);
