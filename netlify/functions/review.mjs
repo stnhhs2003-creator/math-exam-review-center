@@ -34,7 +34,7 @@ export default async function(req,context){
  if(req.method!=="POST")return reply({error:"Method not allowed"},405);
  const key=Netlify.env.get("GEMINI_API_KEY")?.trim();
  if(!key)return reply({error:"尚未設定 Gemini API 金鑰",code:"GEMINI_KEY_MISSING"},503);
- if(!/^[A-Za-z0-9_-]+$/.test(key))return reply({error:"Netlify 的 GEMINI_API_KEY 格式不正確，請重新貼上純金鑰",code:"GEMINI_KEY_FORMAT"},503);
+ if(!/^[A-Za-z0-9._~-]+$/.test(key))return reply({error:"Netlify 的 GEMINI_API_KEY 格式不正確，請重新貼上純金鑰",code:"GEMINI_KEY_FORMAT"},503);
  try{
  const raw=await req.text();if(raw.length>4500000)return reply({error:"檔案過大，請分批上傳"},413);
  const b=JSON.parse(raw);const text=String(b.text||"").slice(0,180000),answer=String(b.answer||"").slice(0,30000);
